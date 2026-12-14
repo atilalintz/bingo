@@ -1,0 +1,12 @@
+# Credenciais do banco (NUNCA versionar)
+config/db.php
+
+# Dependencias do Composer (recriaveis; hoje nao usadas pelo app)
+vendor/
+
+# Editor e sistema
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
