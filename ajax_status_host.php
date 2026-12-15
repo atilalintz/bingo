@@ -1,6 +1,8 @@
 <?php
 require_once 'config/db.php';
 session_start();
+require_once __DIR__ . "/lib/auth.php";
+exigir_host($pdo);
 
 if (ob_get_length()) ob_clean();
 header('Content-Type: application/json');
