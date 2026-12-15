@@ -18,7 +18,7 @@ try {
         SELECT nome 
         FROM jogadores 
         WHERE partida_id = ? 
-        AND ultima_atividade > (NOW() - INTERVAL 60 SECOND)
+        AND ultimo_clique > (NOW() - INTERVAL 60 SECOND)
         ORDER BY nome ASC
     ");
     $stmt->execute([$partida_id]);
