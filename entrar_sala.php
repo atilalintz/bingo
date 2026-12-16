@@ -2,6 +2,7 @@
 session_start();
 require_once 'config/db.php';
 require_once __DIR__ . '/lib/cartela.php';
+require_once __DIR__ . '/lib/pin.php';
 
 // Limpa sessões apenas se for um acesso novo via GET sem parâmetros de erro
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['erro'])) {
@@ -36,6 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $codigo = strtoupper(trim($_POST['codigo_sala']));
     $cartela_id_pronta = $_POST['cartela_id_selecionada'] ?? null;
     $numeros_custom = $_POST['numeros_final'] ?? null;
+    $pin = $_POST['pin'] ?? '';
 
     if (!empty($nome) && !empty($codigo)) {
         // Verifica se a sala existe, está aberta e se tem 0 bolas sorteadas
@@ -72,23 +74,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
 
-                if ($numsJson) {
+                $pin_invalido = !pin_formato_valido($pin);
+
+                if ($numsJson && !$pin_invalido) {
 
                     try {
                         $pdo->beginTransaction();
 
                         // Verifica se já existe um jogador com este nome NESTA partida
-                        $stmtCheck = $pdo->prepare("SELECT id FROM jogadores WHERE partida_id = ? AND nome = ?");
+                        $stmtCheck = $pdo->prepare("SELECT id, pin_hash, pin_tentativas, (pin_bloqueado_ate IS NOT NULL AND pin_bloqueado_ate > NOW()) AS bloqueado FROM jogadores WHERE partida_id = ? AND nome = ? FOR UPDATE");
                         $stmtCheck->execute([$partida->id, $nome]);
                         $jogador_existente = $stmtCheck->fetch(PDO::FETCH_OBJ);
 
                         if ($jogador_existente) {
+                            // Apelido ja existe: so reaproveita se o PIN conferir (anti-sequestro de apelido).
+                            $resultado_pin = pin_conferir($pdo, $jogador_existente, $pin);
+                            if ($resultado_pin !== 'ok') {
+                                $pdo->commit(); // grava o contador de tentativas
+                                throw new PinRecusadoException($resultado_pin === 'bloqueado'
+                                    ? "Muitas tentativas erradas para este apelido. Tente de novo em alguns minutos ou escolha outro apelido."
+                                    : "Este apelido já está em uso nesta sala e o PIN não confere. Escolha outro apelido.");
+                            }
                             $jogador_id = $jogador_existente->id;
                             $stmtUC = $pdo->prepare("UPDATE cartelas SET numeros = ? WHERE jogador_id = ? AND partida_id = ?");
                             $stmtUC->execute([$numsJson, $jogador_id, $partida->id]);
                         } else {
-                            $stmtJ = $pdo->prepare("INSERT INTO jogadores (partida_id, nome, is_host) VALUES (?, ?, 0)");
-                            $stmtJ->execute([$partida->id, $nome]);
+                            $stmtJ = $pdo->prepare("INSERT INTO jogadores (partida_id, nome, is_host, pin_hash) VALUES (?, ?, 0, ?)");
+                            $stmtJ->execute([$partida->id, $nome, pin_gerar_hash($pin)]);
                             $jogador_id = $pdo->lastInsertId();
 
                             $stmtC = $pdo->prepare("INSERT INTO cartelas (jogador_id, partida_id, numeros) VALUES (?, ?, ?)");
@@ -104,12 +116,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         header("Location: sala_jogador.php");
                         exit;
 
+                    } catch (PinRecusadoException $e) {
+                        // PIN errado ou apelido bloqueado: so mostra o aviso.
+                        $erro = $e->getMessage();
                     } catch (Exception $e) {
                         $pdo->rollBack();
                         $erro = "Erro ao entrar na sala.";
                     }
                 } else {
-                    $erro = $cartela_invalida ? "Cartela inválida. Monte outra ou escolha da lista." : "Selecione uma cartela ou monte a sua.";
+                    $erro = $pin_invalido ? "Informe um PIN de 4 números." : ($cartela_invalida ? "Cartela inválida. Monte outra ou escolha da lista." : "Selecione uma cartela ou monte a sua.");
                 }
             }
         } else {
@@ -167,6 +182,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 
                 <input type="text" name="nick" id="input-nick" placeholder="Seu Apelido" maxlength="15" required>
                 <input type="text" name="codigo_sala" id="input-sala" placeholder="Código da Sala" maxlength="4" style="text-transform: uppercase;" required>
+                <input type="password" name="pin" id="input-pin" placeholder="PIN (4 números)" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" autocomplete="off" required>
+                <small style="color:#94a3b8; display:block; margin-bottom:10px;">Crie 4 números só para este jogo. Não use o PIN do seu banco ou do celular. Você vai precisar dele para voltar com este apelido.</small>
                 
                 <button type="button" class="btn-nav btn-next" onclick="validarBasico()">MONTAR MINHA CARTELA</button>
 
@@ -256,6 +273,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         const nome = document.getElementById('input-nick').value.trim();
         const sala = document.getElementById('input-sala').value.trim();
         if (nome === "" || sala === "") return alert("Preencha seu apelido e a sala!");
+        const pin = document.getElementById('input-pin').value;
+        if (!/^[0-9]{4}$/.test(pin)) return alert("O PIN precisa ter exatamente 4 números.");
         document.getElementById('cartela_id_selecionada').value = ""; 
         goToStep(1);
     }
