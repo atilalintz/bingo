@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once 'config/db.php';
+require_once __DIR__ . '/lib/cartela.php';
 
 header('Content-Type: application/json');
 
@@ -9,6 +10,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $numeros = $_POST['numeros'] ?? ''; 
 
     if (!empty($nick) && !empty($numeros)) {
+        // Valida a cartela no servidor antes de guardar na biblioteca publica.
+        $numeros = validar_cartela($numeros);
+        if ($numeros === null) {
+            echo json_encode(['sucesso' => false, 'erro' => 'Cartela inválida']);
+            exit;
+        }
         try {
             // 1. Conta quantas cartelas esse nick já tem para gerar o número (01, 02...)
             $stmtCount = $pdo->prepare("SELECT COUNT(*) FROM cartelas_biblioteca WHERE nick_criador LIKE ?");

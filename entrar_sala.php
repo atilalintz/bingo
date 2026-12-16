@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once 'config/db.php';
+require_once __DIR__ . '/lib/cartela.php';
 
 // Limpa sessões apenas se for um acesso novo via GET sem parâmetros de erro
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['erro'])) {
@@ -61,15 +62,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $numsJson = $numeros_custom; 
                 }
 
+                // Valida a cartela no servidor (lib/cartela.php): devolve a cartela limpa e
+                // ordenada, ou null se nao for uma cartela de bingo valida.
+                $cartela_invalida = false;
                 if ($numsJson) {
-                    // Ordenação Crescente das Colunas
-                    $dados_array = json_decode($numsJson, true);
-                    foreach ($dados_array as $letra => $valores) {
-                        if (is_array($valores)) {
-                            sort($dados_array[$letra], SORT_NUMERIC);
-                        }
+                    $numsJson = validar_cartela($numsJson);
+                    if ($numsJson === null) {
+                        $cartela_invalida = true;
                     }
-                    $numsJson = json_encode($dados_array);
+                }
+
+                if ($numsJson) {
 
                     try {
                         $pdo->beginTransaction();
@@ -106,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $erro = "Erro ao entrar na sala.";
                     }
                 } else {
-                    $erro = "Selecione uma cartela ou monte a sua.";
+                    $erro = $cartela_invalida ? "Cartela inválida. Monte outra ou escolha da lista." : "Selecione uma cartela ou monte a sua.";
                 }
             }
         } else {
