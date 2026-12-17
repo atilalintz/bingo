@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Teste automatico do fluxo do bingo no ambiente LOCAL (http://localhost/bingo + banco bingo_dev).
+# Usa os endpoints de verdade com a sala ZT01 e apaga tudo no fim. Uso: bash tests/fluxo_local.sh
+
+q() { MYSQL_PWD="$(cat ~/.bingo_dev_pass)" mariadb --skip-ssl -N -u bingo_dev bingo_dev -e "$1"; }
+URL=http://localhost/bingo
+HJ=/tmp/jar_host.txt; PJ=/tmp/jar_jog.txt
+C1='{"B":[1,2,3,4,5],"I":[16,17,18,19,20],"N":[31,32,33,34],"G":[46,47,48,49,50],"O":[61,62,63,64,65]}'
+FALHAS=0; TOTAL=0
+
+checa()      { TOTAL=$((TOTAL+1)); if [ "$2" = "$3" ]; then printf "PASSOU  %s -> '%s'\n" "$1" "$3"; else printf "FALHOU  %s -> esperado '%s', obtido '%s'\n" "$1" "$2" "$3"; FALHAS=$((FALHAS+1)); fi; }
+bingo_de()   { echo "$1" | grep -o '"bingo":[a-z]*' | cut -d: -f2; }
+numero_de()  { echo "$1" | grep -o '"numero":[0-9]*' | cut -d: -f2; }
+tem()        { echo "$1" | grep -c "$2"; }
+sortear()    { curl -s -b "$HJ" -c "$HJ" $URL/ajax_sortear.php; }
+host_txt()   { curl -s -b "$HJ" -c "$HJ" "$URL/$1"; }
+host_get()   { curl -s -o /dev/null -w "%{http_code}" -b "$HJ" -c "$HJ" "$URL/$1"; }
+modos()      { q "SELECT modos_ganhos FROM cartelas WHERE partida_id=$PID"; }
+status_p()   { q "SELECT status FROM partidas WHERE id=$PID"; }
+status_pr()  { q "SELECT status FROM premios WHERE id=$1"; }
+modo_atual() { q "SELECT modo_vitoria FROM partidas WHERE id=$PID"; }
+limpar() {
+  local P T
+  for P in $(q "SELECT id FROM partidas WHERE codigo_sala='ZT01'"); do
+    for T in premios desempate votos numeros_sorteados cartelas jogadores; do q "DELETE FROM $T WHERE partida_id=$P"; done
+    q "DELETE FROM partidas WHERE id=$P"
+  done
+}
+trap 'limpar; rm -f "$HJ" "$PJ"' EXIT
+
+# Cria a sala ZT01, 1 jogador com cartela completa e deixa so as bolas 69-72 por sortear.
+preparar_sala() {
+  limpar; rm -f "$HJ" "$PJ"
+  checa "host cria a sala ZT01" 302 "$(curl -s -o /dev/null -w "%{http_code}" -c "$HJ" -X POST --data-urlencode "nome=TESTEHOST" -d "codigo_manual=ZT01" $URL/criar_sala.php)"
+  PID=$(q "SELECT id FROM partidas WHERE codigo_sala='ZT01'")
+  checa "jogador entra com PIN e cartela" 302 "$(curl -s -o /dev/null -w "%{http_code}" -c "$PJ" -X POST --data-urlencode "nick=JOGADOR1" -d "codigo_sala=ZT01" --data-urlencode "pin=1234" --data-urlencode "numeros_final=$C1" $URL/entrar_sala.php)"
+  local VALORES="" ORD=0 n
+  for n in $(seq 1 75); do case $n in 69|70|71|72) continue;; esac; ORD=$((ORD+1)); VALORES="$VALORES${VALORES:+,}($PID,$n,$ORD)"; done
+  q "INSERT INTO numeros_sorteados (partida_id, numero, ordem) VALUES $VALORES"
+}
+
+cenario_trava() {
+  echo; echo "##### TRAVA DE PREMIO #####"
+  preparar_sala
+  local BOLAS0 R P1 P2
+  BOLAS0=$(q "SELECT COUNT(*) FROM numeros_sorteados WHERE partida_id=$PID")
+  R=$(sortear)
+  checa "sem nenhum premio: sorteio recusado ('Cadastre e ative')" 1 "$(tem "$R" 'Cadastre e ative')"
+  checa "sem nenhum premio: nenhuma bola foi sorteada" "$BOLAS0" "$(q "SELECT COUNT(*) FROM numeros_sorteados WHERE partida_id=$PID")"
+  host_get "ajax_adicionar_premio.php?nome=P1" >/dev/null
+  P1=$(q "SELECT id FROM premios WHERE partida_id=$PID AND nome_premio='P1'")
+  checa "premio P1 cadastrado como pendente" pendente "$(status_pr "$P1")"
+  R=$(sortear)
+  checa "so com premio pendente: sorteio recusado ('Ative um')" 1 "$(tem "$R" 'Ative um pr')"
+  host_get "ajax_ativar_premio.php?id=$P1" >/dev/null
+  checa "P1 ativado" em_jogo "$(status_pr "$P1")"
+  R=$(sortear)
+  checa "com premio ativo: sorteio funciona (cartela cheia ganha)" true "$(bingo_de "$R")"
+  q "INSERT INTO premios (partida_id, nome_premio, status) VALUES ($PID,'P2','pendente')"
+  P2=$(q "SELECT id FROM premios WHERE partida_id=$PID AND nome_premio='P2'")
+  R=$(host_txt "ajax_ativar_premio.php?id=$P2")
+  checa "bingo pendente: trocar o premio e recusado ('Resolva o bingo')" 1 "$(tem "$R" 'Resolva o bingo')"
+  checa "P1 continua ativo" em_jogo "$(status_pr "$P1")"
+  checa "P2 continua pendente" pendente "$(status_pr "$P2")"
+  R=$(host_txt "ajax_mudar_modo.php?modo=linha")
+  checa "bingo pendente: trocar o modo e recusado ('Resolva o bingo')" 1 "$(tem "$R" 'Resolva o bingo')"
+  checa "modo continua cheia" cheia "$(modo_atual)"
+  checa "host resolve a premiacao (dividir)" 302 "$(host_get "resolver_vitoria.php?acao=dividir")"
+  checa "P1 entregue" entregue "$(status_pr "$P1")"
+  q "UPDATE premios SET status='entregue' WHERE id=$P2"
+  R=$(sortear)
+  checa "todos os premios entregues: sorteio recusado ('Todos os')" 1 "$(tem "$R" 'Todos os pr')"
+  R=$(host_txt "ajax_mudar_modo.php?modo=xyz")
+  checa "modo invalido e recusado ('Modo de vit')" 1 "$(tem "$R" 'Modo de vit')"
+  checa "modo continua cheia" cheia "$(modo_atual)"
+  host_get "ajax_mudar_modo.php?modo=coluna" >/dev/null
+  checa "modo valido (coluna) e aceito" coluna "$(modo_atual)"
+}
+
+cenario_regra2() {
+  echo; echo "##### REGRA 2: GANHADOR REPETIDO #####"
+  preparar_sala
+  local R N P1 P2 P3
+  q "INSERT INTO premios (partida_id, nome_premio, status) VALUES ($PID,'P1','em_jogo'),($PID,'P2','pendente'),($PID,'P3','pendente')"
+  P1=$(q "SELECT id FROM premios WHERE partida_id=$PID AND nome_premio='P1'")
+  P2=$(q "SELECT id FROM premios WHERE partida_id=$PID AND nome_premio='P2'")
+  P3=$(q "SELECT id FROM premios WHERE partida_id=$PID AND nome_premio='P3'")
+
+  R=$(sortear); N=$(numero_de "$R")
+  checa "1o premio, modo cheia: a cartela cheia ganha" true "$(bingo_de "$R")"
+  checa "bola sorteada e uma das que faltavam (69-72)" sim "$([ "${N:-0}" -ge 69 ] && [ "${N:-0}" -le 72 ] && echo sim || echo nao)"
+  checa "status da partida apos o bingo" finalizada "$(status_p)"
+  checa "host resolve a premiacao (dividir)" 302 "$(host_get "resolver_vitoria.php?acao=dividir")"
+  checa "premio 1 entregue" entregue "$(status_pr "$P1")"
+  checa "partida volta a aberta" aberta "$(status_p)"
+  checa "cartela lembra que ganhou 'cheia'" cheia "$(modos)"
+
+  host_get "ajax_ativar_premio.php?id=$P2" >/dev/null
+  checa "premio 2 ativo" em_jogo "$(status_pr "$P2")"
+  R=$(sortear)
+  checa "2o premio, MESMO modo: o mesmo jogador NAO ganha de novo" false "$(bingo_de "$R")"
+
+  host_get "ajax_mudar_modo.php?modo=linha" >/dev/null
+  checa "modo trocado para linha" linha "$(modo_atual)"
+  R=$(sortear)
+  checa "outro modo: pode ganhar em 'linha'" true "$(bingo_de "$R")"
+  checa "host resolve a premiacao (dividir)" 302 "$(host_get "resolver_vitoria.php?acao=dividir")"
+  checa "premio 2 entregue" entregue "$(status_pr "$P2")"
+  checa "cartela lembra 'cheia,linha'" "cheia,linha" "$(modos)"
+
+  host_get "ajax_ativar_premio.php?id=$P3" >/dev/null
+  checa "premio 3 ativo" em_jogo "$(status_pr "$P3")"
+  R=$(sortear)
+  checa "3o premio, ainda em 'linha': NAO ganha linha de novo" false "$(bingo_de "$R")"
+  checa "essa rodada sorteou uma bola de fato" sim "$([ -n "$(numero_de "$R")" ] && echo sim || echo nao)"
+
+  checa "host recomeca a partida" 302 "$(host_get "reset_partida.php")"
+  checa "RECOMECAR limpa a memoria de vitorias" "" "$(modos)"
+  checa "RECOMECAR zera as bolas" 0 "$(q "SELECT COUNT(*) FROM numeros_sorteados WHERE partida_id=$PID")"
+}
+
+cenario_trava
+cenario_regra2
+echo
+[ "$FALHAS" = "0" ] && echo "TODOS OS $TOTAL CASOS OK" || echo "$FALHAS DE $TOTAL CASO(S) COM FALHA"

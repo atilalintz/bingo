@@ -14,6 +14,14 @@ if (!$partida_id || !$premio_id) {
     exit;
 }
 
+// Nao troca o premio ativo enquanto ha um bingo pendente (senao o premio entregue seria outro).
+$stmtSt = $pdo->prepare("SELECT status FROM partidas WHERE id = ?");
+$stmtSt->execute([$partida_id]);
+if ($stmtSt->fetchColumn() !== 'aberta') {
+    echo json_encode(['success' => false, 'erro' => 'Resolva o bingo antes de trocar o prêmio.']);
+    exit;
+}
+
 // Verifica se o prêmio existe nessa partida
 $stmt = $pdo->prepare("
     SELECT id FROM premios 

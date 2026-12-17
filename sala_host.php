@@ -346,9 +346,21 @@ function adicionarPremio() {
     });
 }
 
-function ativarPremio(id) { api('ajax_ativar_premio.php?id=' + id).then(carregarPremios); }
+function ativarPremio(id) {
+    api('ajax_ativar_premio.php?id=' + id).then(data => {
+        if (data && data.erro) alert(data.erro);
+        carregarPremios();
+    });
+}
 
-function mudarModo(val) { api('ajax_mudar_modo.php?modo=' + val); }
+function mudarModo(val) {
+    api('ajax_mudar_modo.php?modo=' + val).then(data => {
+        if (data && data.erro) {
+            alert(data.erro);
+            location.reload(); // o seletor volta para o modo real da partida
+        }
+    });
+}
 
 function atualizarListaJogadores() {
     api('ajax_lista_jogadores.php').then(data => {

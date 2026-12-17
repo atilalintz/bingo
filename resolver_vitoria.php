@@ -98,6 +98,13 @@ function finalizarRodada($pdo, $partida_id, $premio_id, $vencedores_ids) {
     $stmt = $pdo->prepare("UPDATE premios SET status = 'entregue', ganhador_id = ?, ganhadores_nomes = ? WHERE id = ?");
     $stmt->execute([$vencedores_ids[0], $todos_nomes, $premio_id]);
 
+    // REGRA: quem recebeu o premio nao ganha de novo neste mesmo modo de vitoria.
+    $stmtM = $pdo->prepare("SELECT modo_vitoria FROM partidas WHERE id = ?");
+    $stmtM->execute([$partida_id]);
+    $modo_atual = $stmtM->fetchColumn() ?: 'cheia';
+    $stmtMG = $pdo->prepare("UPDATE cartelas SET modos_ganhos = CONCAT_WS(',', NULLIF(modos_ganhos, ''), ?) WHERE partida_id = ? AND jogador_id IN ($in)");
+    $stmtMG->execute(array_merge([$modo_atual, $partida_id], $vencedores_ids));
+
     // LIMPEZA
     $pdo->prepare("DELETE FROM votos WHERE partida_id = ?")->execute([$partida_id]);
     $pdo->prepare("DELETE FROM desempate WHERE partida_id = ?")->execute([$partida_id]);

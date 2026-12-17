@@ -29,7 +29,7 @@ try {
     $stmt->execute([$partida_id]);
 
     // 6. Reseta as vitórias nas cartelas (Essencial para novos Bingos)
-    $stmt = $pdo->prepare("UPDATE cartelas SET ganhou = 0 WHERE partida_id = ?");
+    $stmt = $pdo->prepare("UPDATE cartelas SET ganhou = 0, modos_ganhos = '' WHERE partida_id = ?");
     $stmt->execute([$partida_id]);
 
     // 7. Reseta a partida principal (status e contadores)

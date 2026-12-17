@@ -35,6 +35,20 @@ try {
         throw new Exception("Aguardando resolução do bingo...");
     }
 
+    // Trava: so sorteia se houver um premio ativo (em_jogo).
+    $stmtPr = $pdo->prepare("SELECT SUM(status = 'em_jogo') AS ativos, SUM(status = 'pendente') AS pendentes, COUNT(*) AS total FROM premios WHERE partida_id = ?");
+    $stmtPr->execute([$partida_id]);
+    $pr = $stmtPr->fetch(PDO::FETCH_OBJ);
+    if ((int)$pr->ativos === 0) {
+        if ((int)$pr->total === 0) {
+            throw new Exception("Cadastre e ative um prêmio para começar o sorteio.");
+        }
+        if ((int)$pr->pendentes > 0) {
+            throw new Exception("Ative um prêmio para continuar o sorteio.");
+        }
+        throw new Exception("Todos os prêmios foram entregues. Cadastre outro prêmio ou finalize a sala.");
+    }
+
     $modo = $partida->modo_vitoria ?? 'cheia';
 
     // 2. Buscar números já sorteados
@@ -60,8 +74,9 @@ try {
     $sorteados[] = (int)$novo;
 
     // 5. CONFERIR VITÓRIA EM TODAS AS CARTELAS ATIVAS
-    $stmtC = $pdo->prepare("SELECT c.id, c.numeros, j.nome FROM cartelas c JOIN jogadores j ON c.jogador_id = j.id WHERE c.partida_id = ?");
-    $stmtC->execute([$partida_id]);
+    // Pula as cartelas que ja ganharam neste modo (regra: nao repete o mesmo modo).
+    $stmtC = $pdo->prepare("SELECT c.id, c.numeros, j.nome FROM cartelas c JOIN jogadores j ON c.jogador_id = j.id WHERE c.partida_id = ? AND NOT FIND_IN_SET(?, c.modos_ganhos)");
+    $stmtC->execute([$partida_id, $modo]);
     $cartelas = $stmtC->fetchAll(PDO::FETCH_OBJ);
 
     $vencedores_nomes = [];
