@@ -49,15 +49,19 @@ cenario_trava() {
   checa "sem nenhum premio: nenhuma bola foi sorteada" "$BOLAS0" "$(q "SELECT COUNT(*) FROM numeros_sorteados WHERE partida_id=$PID")"
   host_get "ajax_adicionar_premio.php?nome=P1" >/dev/null
   P1=$(q "SELECT id FROM premios WHERE partida_id=$PID AND nome_premio='P1'")
-  checa "premio P1 cadastrado como pendente" pendente "$(status_pr "$P1")"
+  checa "1o premio cadastrado ja nasce ativo" em_jogo "$(status_pr "$P1")"
+  host_get "ajax_adicionar_premio.php?nome=P2" >/dev/null
+  P2=$(q "SELECT id FROM premios WHERE partida_id=$PID AND nome_premio='P2'")
+  checa "2o premio cadastrado nasce pendente (ja ha um ativo)" pendente "$(status_pr "$P2")"
+  q "UPDATE premios SET status='pendente' WHERE id=$P1"
   R=$(sortear)
   checa "so com premio pendente: sorteio recusado ('Ative um')" 1 "$(tem "$R" 'Ative um pr')"
   host_get "ajax_ativar_premio.php?id=$P1" >/dev/null
   checa "P1 ativado" em_jogo "$(status_pr "$P1")"
   R=$(sortear)
   checa "com premio ativo: sorteio funciona (cartela cheia ganha)" true "$(bingo_de "$R")"
-  q "INSERT INTO premios (partida_id, nome_premio, status) VALUES ($PID,'P2','pendente')"
-  P2=$(q "SELECT id FROM premios WHERE partida_id=$PID AND nome_premio='P2'")
+  host_get "ajax_adicionar_premio.php?nome=Honra%20ao%20M%C3%A9rito" >/dev/null
+  checa "durante o bingo pendente: novo premio (Honra ao Merito) fica pendente" pendente "$(q "SELECT status FROM premios WHERE partida_id=$PID AND nome_premio='Honra ao Mérito'")"
   R=$(host_txt "ajax_ativar_premio.php?id=$P2")
   checa "bingo pendente: trocar o premio e recusado ('Resolva o bingo')" 1 "$(tem "$R" 'Resolva o bingo')"
   checa "P1 continua ativo" em_jogo "$(status_pr "$P1")"
@@ -67,7 +71,7 @@ cenario_trava() {
   checa "modo continua cheia" cheia "$(modo_atual)"
   checa "host resolve a premiacao (dividir)" 302 "$(host_get "resolver_vitoria.php?acao=dividir")"
   checa "P1 entregue" entregue "$(status_pr "$P1")"
-  q "UPDATE premios SET status='entregue' WHERE id=$P2"
+  q "UPDATE premios SET status='entregue' WHERE partida_id=$PID"
   R=$(sortear)
   checa "todos os premios entregues: sorteio recusado ('Todos os')" 1 "$(tem "$R" 'Todos os pr')"
   R=$(host_txt "ajax_mudar_modo.php?modo=xyz")

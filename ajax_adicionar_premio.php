@@ -10,5 +10,18 @@ $nome = $_GET['nome'] ?? '';
 if ($partida_id && !empty($nome)) {
     $stmt = $pdo->prepare("INSERT INTO premios (partida_id, nome_premio, status) VALUES (?, ?, 'pendente')");
     $stmt->execute([$partida_id, $nome]);
-    echo json_encode(['success' => true]);
+    $novo_id = $pdo->lastInsertId();
+
+    // Se nao ha premio ativo e a partida esta aberta, o premio cadastrado ja entra em jogo.
+    $stmtAtivo = $pdo->prepare("SELECT COUNT(*) FROM premios WHERE partida_id = ? AND status = 'em_jogo'");
+    $stmtAtivo->execute([$partida_id]);
+    $stmtSt = $pdo->prepare("SELECT status FROM partidas WHERE id = ?");
+    $stmtSt->execute([$partida_id]);
+    $ativado = false;
+    if ((int)$stmtAtivo->fetchColumn() === 0 && $stmtSt->fetchColumn() === 'aberta') {
+        $pdo->prepare("UPDATE premios SET status = 'em_jogo' WHERE id = ?")->execute([$novo_id]);
+        $ativado = true;
+    }
+
+    echo json_encode(['success' => true, 'ativado' => $ativado]);
 }
