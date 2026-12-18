@@ -14,7 +14,7 @@ if (!$partida_id || !$usuario_id) {
 try {
     $pdo->beginTransaction();
 
-    $stmtP = $pdo->prepare("SELECT host_id, status FROM partidas WHERE id = ?");
+    $stmtP = $pdo->prepare("SELECT host_id, status, honra_merito FROM partidas WHERE id = ?");
     $stmtP->execute([$partida_id]);
     $partida = $stmtP->fetch(PDO::FETCH_OBJ);
 
@@ -25,6 +25,12 @@ try {
     $stmtPremio = $pdo->prepare("SELECT id FROM premios WHERE partida_id = ? AND status = 'em_jogo' LIMIT 1");
     $stmtPremio->execute([$partida_id]);
     $premio_id = $stmtPremio->fetchColumn();
+
+    // Modo Honra ao Merito: sem premio ativo, o bingo premia a "Honra ao Merito".
+    if (!$premio_id && !empty($partida->honra_merito)) {
+        $pdo->prepare("INSERT INTO premios (partida_id, nome_premio, status) VALUES (?, 'Honra ao Mérito', 'em_jogo')")->execute([$partida_id]);
+        $premio_id = $pdo->lastInsertId();
+    }
 
     if (!$premio_id) throw new Exception("Nenhum premio em jogo.");
 

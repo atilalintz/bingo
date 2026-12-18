@@ -20,7 +20,7 @@ try {
     $sorteados = $stmtS->fetchAll(PDO::FETCH_COLUMN);
 
     // 2. Buscar informações da partida
-    $stmtP = $pdo->prepare("SELECT status, modo_vitoria FROM partidas WHERE id = ?");
+    $stmtP = $pdo->prepare("SELECT status, modo_vitoria, honra_merito FROM partidas WHERE id = ?");
     $stmtP->execute([$partida_id]);
     $partida = $stmtP->fetch(PDO::FETCH_OBJ);
 
@@ -36,7 +36,7 @@ try {
 	$stmtPr->execute([$partida_id]);
 	$premio_obj = $stmtPr->fetch(PDO::FETCH_OBJ);
 
-	$premio_atual = $premio_obj ? $premio_obj->nome_premio : "";
+	$premio_atual = $premio_obj ? $premio_obj->nome_premio : (!empty($partida->honra_merito) ? "Honra ao Mérito" : "");
 	$premio_id = $premio_obj ? $premio_obj->id : null;
 
     // 4. Buscar nomes dos vencedores

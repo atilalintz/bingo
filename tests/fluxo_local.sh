@@ -123,7 +123,46 @@ cenario_regra2() {
   checa "RECOMECAR zera as bolas" 0 "$(q "SELECT COUNT(*) FROM numeros_sorteados WHERE partida_id=$PID")"
 }
 
+cenario_honra() {
+  echo; echo "##### MODO HONRA AO MERITO #####"
+  preparar_sala
+  local R
+  R=$(sortear)
+  checa "Honra desmarcada e sem premio: recusa e avisa que pode marcar a Honra" 1 "$(tem "$R" 'marque Honra')"
+  host_get "ajax_honra_merito.php?ligado=1" >/dev/null
+  checa "Honra ao Merito ligada" 1 "$(q "SELECT honra_merito FROM partidas WHERE id=$PID")"
+  R=$(sortear)
+  checa "Honra ligada, sem premio ativo: o sorteio roda e a cartela cheia ganha" true "$(bingo_de "$R")"
+  checa "host resolve a premiacao (dividir)" 302 "$(host_get "resolver_vitoria.php?acao=dividir")"
+  checa "foi criado e entregue o premio 'Honra ao Merito'" 1 "$(q "SELECT COUNT(*) FROM premios WHERE partida_id=$PID AND nome_premio='Honra ao Mérito' AND status='entregue'")"
+  checa "partida volta a aberta" aberta "$(status_p)"
+  R=$(sortear)
+  checa "proxima bola sorteia normalmente (sem trava)" sim "$([ -n "$(numero_de "$R")" ] && echo sim || echo nao)"
+  checa "regra 2 continua valendo: o mesmo jogador nao ganha 'cheia' de novo" false "$(bingo_de "$R")"
+  host_get "ajax_adicionar_premio.php?nome=Camiseta" >/dev/null
+  checa "premio real cadastrado nasce ativo" em_jogo "$(q "SELECT status FROM premios WHERE partida_id=$PID AND nome_premio='Camiseta'")"
+  host_get "ajax_mudar_modo.php?modo=linha" >/dev/null
+  R=$(sortear)
+  checa "outro modo: ganha, e o premio real tem prioridade sobre a Honra" true "$(bingo_de "$R")"
+  checa "host resolve a premiacao (dividir)" 302 "$(host_get "resolver_vitoria.php?acao=dividir")"
+  checa "Camiseta entregue" entregue "$(q "SELECT status FROM premios WHERE partida_id=$PID AND nome_premio='Camiseta'")"
+  checa "nenhuma segunda Honra foi criada" 1 "$(q "SELECT COUNT(*) FROM premios WHERE partida_id=$PID AND nome_premio='Honra ao Mérito'")"
+  checa "a caixa Honra continua marcada" 1 "$(q "SELECT honra_merito FROM partidas WHERE id=$PID")"
+  host_get "ajax_honra_merito.php?ligado=0" >/dev/null
+  checa "Honra desmarcada (nao ha bingo pendente)" 0 "$(q "SELECT honra_merito FROM partidas WHERE id=$PID")"
+  R=$(sortear)
+  checa "desmarcada e todos os premios entregues: recusa ('Todos os')" 1 "$(tem "$R" 'Todos os pr')"
+  host_get "ajax_honra_merito.php?ligado=1" >/dev/null
+  host_get "ajax_mudar_modo.php?modo=coluna" >/dev/null
+  R=$(sortear)
+  checa "Honra ligada de novo: ganha em 'coluna'" true "$(bingo_de "$R")"
+  R=$(host_txt "ajax_honra_merito.php?ligado=0")
+  checa "bingo pendente: desmarcar a Honra e recusado ('Resolva o bingo')" 1 "$(tem "$R" 'Resolva o bingo')"
+  checa "a Honra continua marcada" 1 "$(q "SELECT honra_merito FROM partidas WHERE id=$PID")"
+}
+
 cenario_trava
 cenario_regra2
+cenario_honra
 echo
 [ "$FALHAS" = "0" ] && echo "TODOS OS $TOTAL CASOS OK" || echo "$FALHAS DE $TOTAL CASO(S) COM FALHA"

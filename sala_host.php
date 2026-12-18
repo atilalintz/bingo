@@ -156,7 +156,7 @@ function formatarBolaServidor($num) {
             <button onclick="adicionarPremio()" style="background:var(--blue); color:white; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold;">Add</button>
         </div>
         <label style="display:flex; align-items:center; gap:8px; margin-bottom:15px; color:#94a3b8; font-size:14px; cursor:pointer;">
-            <input type="checkbox" id="honra_merito" onchange="alternarHonraMerito(this.checked)" style="width:auto; margin:0;">
+            <input type="checkbox" id="honra_merito" <?= !empty($partida->honra_merito) ? 'checked' : '' ?> onchange="alternarHonraMerito(this)" style="width:auto; margin:0;">
             🎖️ Honra ao Mérito (sem prêmio)
         </label>
         <div id="container-lista-premios"></div>
@@ -341,28 +341,19 @@ function carregarPremios() {
     });
 }
 
-const NOME_HONRA = 'Honra ao Mérito';
-
-function alternarHonraMerito(marcado) {
-    const input = document.getElementById('novo_nome_premio');
-    if (!input) return;
-    input.disabled = marcado;
-    input.value = marcado ? NOME_HONRA : '';
-    if (!marcado) input.focus();
-}
-
-function resetarHonraMerito() {
-    const honra = document.getElementById('honra_merito');
-    const input = document.getElementById('novo_nome_premio');
-    if (honra) honra.checked = false;
-    if (input) input.disabled = false;
+function alternarHonraMerito(caixa) {
+    api('ajax_honra_merito.php?ligado=' + (caixa.checked ? 1 : 0)).then(data => {
+        if (!data || data.erro) {
+            alert((data && data.erro) || 'Não foi possível alterar o modo Honra ao Mérito.');
+            caixa.checked = !caixa.checked; // volta ao estado real
+        }
+    });
 }
 
 function adicionarPremio() {
     const input = document.getElementById('novo_nome_premio');
     if (!input || !input.value) return;
     api('ajax_adicionar_premio.php?nome=' + encodeURIComponent(input.value)).then(() => {
-        resetarHonraMerito(); 
         input.value = ''; 
         carregarPremios(); 
     });

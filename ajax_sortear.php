@@ -25,7 +25,7 @@ try {
     $partida_id = $_SESSION['partida_id'];
 
     // 1. Buscar dados da partida
-    $stmt = $pdo->prepare("SELECT status, modo_vitoria FROM partidas WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT status, modo_vitoria, honra_merito FROM partidas WHERE id = ?");
     $stmt->execute([$partida_id]);
     $partida = $stmt->fetch(PDO::FETCH_OBJ);
 
@@ -39,14 +39,14 @@ try {
     $stmtPr = $pdo->prepare("SELECT SUM(status = 'em_jogo') AS ativos, SUM(status = 'pendente') AS pendentes, COUNT(*) AS total FROM premios WHERE partida_id = ?");
     $stmtPr->execute([$partida_id]);
     $pr = $stmtPr->fetch(PDO::FETCH_OBJ);
-    if ((int)$pr->ativos === 0) {
+    if ((int)$pr->ativos === 0 && empty($partida->honra_merito)) {
         if ((int)$pr->total === 0) {
-            throw new Exception("Cadastre e ative um prêmio para começar o sorteio.");
+            throw new Exception("Cadastre e ative um prêmio (ou marque Honra ao Mérito) para começar o sorteio.");
         }
         if ((int)$pr->pendentes > 0) {
-            throw new Exception("Ative um prêmio para continuar o sorteio.");
+            throw new Exception("Ative um prêmio (ou marque Honra ao Mérito) para continuar o sorteio.");
         }
-        throw new Exception("Todos os prêmios foram entregues. Cadastre outro prêmio ou finalize a sala.");
+        throw new Exception("Todos os prêmios foram entregues. Cadastre outro prêmio, marque Honra ao Mérito ou finalize a sala.");
     }
 
     $modo = $partida->modo_vitoria ?? 'cheia';
