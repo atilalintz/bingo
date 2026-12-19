@@ -222,8 +222,45 @@ cenario_exclusao() {
   checa "a Honra continua desmarcada" 0 "$(q "SELECT honra_merito FROM partidas WHERE id=$PID")"
 }
 
+# Cria uma sala de teste: codigo, status, idade em horas e minutos desde o sinal de vida de um jogador ('-' = sem jogador).
+mkroom() {
+  q "INSERT INTO partidas (codigo_sala, host_id, status, criado_em) VALUES ('$1', 0, '$2', NOW() - INTERVAL $3 HOUR)"
+  local pid
+  pid=$(q "SELECT id FROM partidas WHERE codigo_sala='$1'")
+  q "INSERT INTO jogadores (partida_id, nome, is_host, ultimo_clique) VALUES ($pid, 'HOST$1', 1, NOW() - INTERVAL $3 HOUR)"
+  if [ "$4" != "-" ]; then
+    q "INSERT INTO jogadores (partida_id, nome, is_host, ultimo_clique) VALUES ($pid, 'JOG$1', 0, NOW() - INTERVAL $4 MINUTE)"
+  fi
+}
+rmroom() { q "DELETE FROM jogadores WHERE partida_id IN (SELECT id FROM partidas WHERE codigo_sala='$1')"; q "DELETE FROM partidas WHERE codigo_sala='$1'"; }
+st_sala() { q "SELECT status FROM partidas WHERE codigo_sala='$1'"; }
+
+cenario_inatividade() {
+  echo; echo "##### FECHAMENTO AUTOMATICO DE SALAS INATIVAS #####"
+  local cod
+  for cod in ZA01 ZB01 ZC01 ZD01 ZE01 ZF01; do rmroom "$cod"; done
+  mkroom ZA01 aberta 13 -
+  mkroom ZB01 aberta 13 5
+  mkroom ZC01 aberta 1 -
+  mkroom ZD01 finalizada 13 -
+  mkroom ZE01 bingo 13 -
+  curl -s -o /tmp/pag_ent.html $URL/entrar_sala.php
+  checa "sala de 13 h sem nenhuma atividade e fechada" finalizada "$(st_sala ZA01)"
+  checa "sala de 13 h com jogador ativo agora continua aberta" aberta "$(st_sala ZB01)"
+  checa "sala recente (1 h) continua aberta" aberta "$(st_sala ZC01)"
+  checa "sala ja finalizada continua finalizada" finalizada "$(st_sala ZD01)"
+  checa "sala abandonada com bingo pendente (13 h) e fechada" finalizada "$(st_sala ZE01)"
+  checa "sala fechada nao aparece na lista de salas disponiveis" 0 "$(grep -c 'SALA: ZA01' /tmp/pag_ent.html)"
+  mkroom ZF01 aberta 13 -
+  curl -s -o /dev/null $URL/criar_sala.php
+  checa "a lista do criar_sala tambem fecha salas inativas" finalizada "$(st_sala ZF01)"
+  for cod in ZA01 ZB01 ZC01 ZD01 ZE01 ZF01; do rmroom "$cod"; done
+  rm -f /tmp/pag_ent.html
+}
+
 cenario_honra
 cenario_xss
 cenario_exclusao
+cenario_inatividade
 echo
 [ "$FALHAS" = "0" ] && echo "TODOS OS $TOTAL CASOS OK" || echo "$FALHAS DE $TOTAL CASO(S) COM FALHA"

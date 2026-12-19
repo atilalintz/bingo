@@ -1,5 +1,9 @@
 <?php
 require_once 'config/db.php';
+require_once __DIR__ . '/lib/salas.php';
+
+// Fecha as salas esquecidas (sem atividade ha 12 horas) antes de listar as partidas ativas.
+fechar_salas_inativas($pdo);
 session_start();
 
 // Busca partidas ativas para reconexão rápida

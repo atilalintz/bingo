@@ -3,6 +3,10 @@ session_start();
 require_once 'config/db.php';
 require_once __DIR__ . '/lib/cartela.php';
 require_once __DIR__ . '/lib/pin.php';
+require_once __DIR__ . '/lib/salas.php';
+
+// Fecha as salas esquecidas (sem atividade ha 12 horas) antes de montar a lista de salas.
+fechar_salas_inativas($pdo);
 
 // Limpa sessões apenas se for um acesso novo via GET sem parâmetros de erro
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['erro'])) {
