@@ -28,7 +28,7 @@ $partida = $stmt->fetch(PDO::FETCH_OBJ);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bingo - <?php echo $exibir_id_cartela; ?></title>
+    <title>Bingo - <?php echo htmlspecialchars($exibir_id_cartela, ENT_QUOTES, 'UTF-8'); ?></title>
     <style>
         body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: white; text-align: center; margin: 0; padding: 10px; }
         .flex-container { display: flex; flex-wrap: wrap; justify-content: center; gap: 15px; }
@@ -96,7 +96,7 @@ $partida = $stmt->fetch(PDO::FETCH_OBJ);
 
         <div class="cartela-box">
             <button onclick="conferirAutomatico()" class="btn-conferir">🔍 Marcar Tudo</button>
-            <div class="id-cartela-topo">🛒 CARTELA: <?php echo $exibir_id_cartela; ?></div>
+            <div class="id-cartela-topo">🛒 CARTELA: <?php echo htmlspecialchars($exibir_id_cartela, ENT_QUOTES, 'UTF-8'); ?></div>
             <table>
                 <thead><tr><th>B</th><th>I</th><th>N</th><th>G</th><th>O</th></tr></thead>
                 <tbody>
@@ -111,7 +111,7 @@ $partida = $stmt->fetch(PDO::FETCH_OBJ);
                     data-valor="<?php echo $val; ?>" 
                     onclick="marcarManual(this)">
                     <?php if($isCentro): ?>
-                        <div class="centro-sala">SALA<br><strong><?php echo $partida->codigo_sala; ?></strong></div>
+                        <div class="centro-sala">SALA<br><strong><?php echo htmlspecialchars($partida->codigo_sala, ENT_QUOTES, 'UTF-8'); ?></strong></div>
                     <?php else: echo $val; endif; ?>
                 </td>
                 <?php endforeach; ?>
@@ -148,7 +148,12 @@ let bolasSorteadasGlobal = [];
 let jaVotou = false;
 let ultimaBolaExibida = null;
 let processandoAtualizacao = false;
-const MEU_NOME = "<?php echo $meu_nome; ?>";
+// Escapa texto vindo do servidor antes de coloca-lo em innerHTML (evita XSS).
+function esc(t) {
+    return String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
+const MEU_NOME = <?php echo json_encode($meu_nome, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '""'; ?>;
 
 // --- NOVA FUNÇÃO PARA LIMPAR AS MARCAÇÕES ---
 function limparCartelaVisual() {
@@ -301,7 +306,7 @@ function atualizar() {
             if (data.status === 'bingo') {
                 painelVoto.style.display = 'block';
                 let nomes = data.vencedores.join(', ');
-                tituloVoto.innerHTML = `🏆 EMPATE!<br><small>${nomes}</small>`;
+                tituloVoto.innerHTML = `🏆 EMPATE!<br><small>${esc(nomes)}</small>`;
                 
                 if (data.vencedores.includes(MEU_NOME)) {
                     botoesVoto.style.display = 'flex';

@@ -9,10 +9,15 @@ $partidas_ativas = $stmt->fetchAll(PDO::FETCH_OBJ);
 $erro = "";
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $nome_host = strtoupper(substr(trim($_POST['nome']), 0, 15));
-    $codigo_sala = strtoupper(substr(trim($_POST['codigo_manual']), 0, 4));
+    $nome_host = mb_strtoupper(mb_substr(trim((string)($_POST['nome'] ?? '')), 0, 15, 'UTF-8'), 'UTF-8');
+    $codigo_sala = strtoupper(substr(trim((string)($_POST['codigo_manual'] ?? '')), 0, 4));
+    // Apelido: letras, numeros, espaco, ponto, hifen, sublinhado (1 a 15). Codigo: 4 letras ou numeros.
+    $dados_invalidos = ($nome_host !== '' && !preg_match('/^[\p{L}\p{N} ._-]{1,15}$/u', $nome_host))
+                    || ($codigo_sala !== '' && !preg_match('/^[A-Z0-9]{4}$/', $codigo_sala));
     
-    if (!empty($nome_host) && !empty($codigo_sala)) {
+    if ($dados_invalidos) {
+        $erro = "Apelido ou código inválido: o apelido usa só letras, números, espaço, ponto, hífen ou sublinhado; o código tem 4 letras ou números.";
+    } elseif (!empty($nome_host) && !empty($codigo_sala)) {
         try {
             $pdo->beginTransaction();
 
@@ -100,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php foreach($partidas_ativas as $p): ?>
             <a href="sala_host.php?id=<?= $p->id ?>" class="sala-item">
                 <div class="sala-info">
-                    <span class="sala-codigo">SALA: <?= $p->codigo_sala ?></span>
+                    <span class="sala-codigo">SALA: <?= htmlspecialchars($p->codigo_sala, ENT_QUOTES, 'UTF-8') ?></span>
                     <span class="sala-hora">Iniciada: <?= date('H:i', strtotime($p->criado_em)) ?></span>
                 </div>
                 <span class="badge"><?= strtoupper($p->status) ?></span>

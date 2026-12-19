@@ -163,6 +163,36 @@ cenario_honra() {
 
 cenario_trava
 cenario_regra2
+cenario_xss() {
+  echo; echo "##### XSS E VALIDACAO DE APELIDO #####"
+  preparar_sala
+  q "DELETE FROM numeros_sorteados WHERE partida_id=$PID"   # reabre a entrada de jogadores
+  local R N0 PAG
+  curl -s -o /tmp/resp_xss.html -X POST --data-urlencode "nick=<img src=x onerror=1>" -d "codigo_sala=ZT01" --data-urlencode "pin=1234" --data-urlencode "numeros_final=$C1" $URL/entrar_sala.php
+  checa "apelido com HTML e recusado (aviso na tela)" 1 "$(tem "$(cat /tmp/resp_xss.html)" 'Apelido inv')"
+  checa "nenhum jogador criado com o apelido de HTML" 0 "$(q "SELECT COUNT(*) FROM jogadores WHERE partida_id=$PID AND nome LIKE '<img%'")"
+  checa "apelido com acentos e aceito" 302 "$(curl -s -o /dev/null -w "%{http_code}" -X POST --data-urlencode "nick=João Pé" -d "codigo_sala=ZT01" --data-urlencode "pin=1234" --data-urlencode "numeros_final=$C1" $URL/entrar_sala.php)"
+  checa "apelido gravado em maiusculas, com acentos" "JOÃO PÉ" "$(q "SELECT nome FROM jogadores WHERE partida_id=$PID AND nome='JOÃO PÉ'")"
+  curl -s -o /dev/null -X POST --data-urlencode "nick=ÁÁÁÁÁÁÁÁÁÁÁÁÁÁÁÁÁÁ" -d "codigo_sala=ZT01" --data-urlencode "pin=1234" --data-urlencode "numeros_final=$C1" $URL/entrar_sala.php
+  checa "apelido longo cortado em 15 caracteres (nao em bytes)" 15 "$(q "SELECT CHAR_LENGTH(nome) FROM jogadores WHERE partida_id=$PID AND nome LIKE 'ÁÁÁÁ%'")"
+  R=$(host_txt "ajax_lista_jogadores.php")
+  checa "lista de jogadores online continua sendo JSON valido" ok "$(echo "$R" | python3 -c 'import sys,json; json.load(sys.stdin)' >/dev/null 2>&1 && echo ok || echo erro)"
+
+  N0=$(q "SELECT COUNT(*) FROM partidas")
+  curl -s -o /dev/null -X POST --data-urlencode "nome=OUTRO" -d "codigo_manual=AB<>" $URL/criar_sala.php
+  checa "criar sala com codigo invalido (AB<>) nao cria a sala" "$N0" "$(q "SELECT COUNT(*) FROM partidas")"
+  curl -s -o /dev/null -X POST --data-urlencode "nome=<b>" -d "codigo_manual=ZT02" $URL/criar_sala.php
+  checa "criar sala com apelido de HTML nao cria a sala" "$N0" "$(q "SELECT COUNT(*) FROM partidas")"
+
+  q "INSERT INTO partidas (codigo_sala, host_id, status) VALUES (0x5A3C2722, 0, 'aberta')"   # codigo Z<'"
+  PAG=$(curl -s $URL/entrar_sala.php)
+  checa "codigo de sala com HTML nao aparece cru na pagina" 0 "$(echo "$PAG" | grep -c 'Z<')"
+  checa "codigo de sala aparece escapado (Z&lt;)" sim "$([ "$(echo "$PAG" | grep -c 'Z&lt;')" -ge 1 ] && echo sim || echo nao)"
+  q "DELETE FROM partidas WHERE codigo_sala=0x5A3C2722"
+  rm -f /tmp/resp_xss.html
+}
+
 cenario_honra
+cenario_xss
 echo
 [ "$FALHAS" = "0" ] && echo "TODOS OS $TOTAL CASOS OK" || echo "$FALHAS DE $TOTAL CASO(S) COM FALHA"

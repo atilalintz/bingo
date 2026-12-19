@@ -112,7 +112,7 @@ function formatarBolaServidor($num) {
     </div>
 
     <div class="info-topo">
-        <h1>SALA: <span style="color: var(--accent);"><?= $partida->codigo_sala ?></span></h1>
+        <h1>SALA: <span style="color: var(--accent);"><?= htmlspecialchars($partida->codigo_sala, ENT_QUOTES, 'UTF-8') ?></span></h1>
         <div id="nomes-jogadores">Buscando jogadores...</div>
         <div class="numero-grande" id="bola-atual"><?= formatarBolaServidor($ultima_bola) ?></div>
     </div>
@@ -281,7 +281,7 @@ function atualizarVotosModal(data) {
 
         html += `
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; padding:12px; background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid #334155;">
-                <span style="font-weight:bold; color:#f8fafc; font-size:1.1em;">${v.nome}</span>
+                <span style="font-weight:bold; color:#f8fafc; font-size:1.1em;">${esc(v.nome)}</span>
                 <div style="display:flex; align-items:center;">${statusHtml}</div>
             </div>`;
     });
@@ -328,12 +328,12 @@ function carregarPremios() {
         if (!container || !data) return;
         let html = "";
         data.forEach(p => {
-            let statusTexto = p.status === 'entregue' ? `<span style="color:var(--green); font-size:12px;">🏆 PAGO A: ${p.ganhador_nome}</span>` :
+            let statusTexto = p.status === 'entregue' ? `<span style="color:var(--green); font-size:12px;">🏆 PAGO A: ${esc(p.ganhador_nome)}</span>` :
                               p.status === 'em_jogo' ? `<b style="color:var(--accent); font-size:12px;">🔥 ATIVO</b>` :
                               `<button onclick="ativarPremio(${p.id})" style="padding:5px 10px; background:var(--blue); color:white; border:none; border-radius:4px; font-size:11px; cursor:pointer;">ATIVAR</button>`;
             
             html += `<div class="item-premio ${p.status === 'em_jogo' ? 'ativo' : ''}">
-                        <span style="font-weight:bold">${p.nome_premio}</span>
+                        <span style="font-weight:bold">${esc(p.nome_premio)}</span>
                         <div>${statusTexto}</div>
                     </div>`;
         });
@@ -348,6 +348,11 @@ function alternarHonraMerito(caixa) {
             caixa.checked = !caixa.checked; // volta ao estado real
         }
     });
+}
+
+// Escapa texto vindo do servidor antes de coloca-lo em innerHTML (evita XSS).
+function esc(t) {
+    return String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 }
 
 function adicionarPremio() {
@@ -382,7 +387,7 @@ function atualizarListaJogadores() {
         
         // 'data' deve ser um array de strings ["Nome1", "Nome2"]
         if(Array.isArray(data) && data.length > 0) {
-            el.innerHTML = "👥 JOGADORES ONLINE: <span style='color:white;'>" + data.join(' | ') + "</span>";
+            el.innerHTML = "👥 JOGADORES ONLINE: <span style='color:white;'>" + data.map(esc).join(' | ') + "</span>";
         } else {
             el.innerText = "Aguardando jogadores entrarem...";
         }

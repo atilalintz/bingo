@@ -33,13 +33,19 @@ try {
 
 // 3. Processamento do Formulário (POST)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $nome = strtoupper(substr(trim($_POST['nick']), 0, 15));
+    $nick_bruto = $_POST['nick'] ?? '';
+    if (!is_string($nick_bruto)) { $nick_bruto = ''; }
+    $nome = mb_strtoupper(mb_substr(trim($nick_bruto), 0, 15, 'UTF-8'), 'UTF-8');
+    // Apelido: so letras, numeros, espaco, ponto, hifen e sublinhado (1 a 15 caracteres).
+    $nome_invalido = ($nome !== '' && !preg_match('/^[\p{L}\p{N} ._-]{1,15}$/u', $nome));
     $codigo = strtoupper(trim($_POST['codigo_sala']));
     $cartela_id_pronta = $_POST['cartela_id_selecionada'] ?? null;
     $numeros_custom = $_POST['numeros_final'] ?? null;
     $pin = $_POST['pin'] ?? '';
 
-    if (!empty($nome) && !empty($codigo)) {
+    if ($nome_invalido) {
+        $erro = "Apelido inválido: use só letras, números, espaço, ponto, hífen ou sublinhado.";
+    } elseif (!empty($nome) && !empty($codigo)) {
         // Verifica se a sala existe, está aberta e se tem 0 bolas sorteadas
         $stmt = $pdo->prepare("
             SELECT id, 
@@ -178,7 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="step active" id="step-0">
             <div class="box">
                 <h2>BINGO 🎮</h2>
-                <?php if($erro): ?> <div class="erro-msg"><?= $erro ?></div> <?php endif; ?>
+                <?php if($erro): ?> <div class="erro-msg"><?= htmlspecialchars($erro, ENT_QUOTES, 'UTF-8') ?></div> <?php endif; ?>
                 
                 <input type="text" name="nick" id="input-nick" placeholder="Seu Apelido" maxlength="15" required>
                 <input type="text" name="codigo_sala" id="input-sala" placeholder="Código da Sala" maxlength="4" style="text-transform: uppercase;" required>
@@ -203,8 +209,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="box" style="padding: 1.2rem;">
                 <span class="titulo-lista">📍 Salas disponíveis agora:</span>
                 <?php foreach($salas_disponiveis as $s): ?>
-                    <a href="javascript:void(0)" onclick="preencherSala('<?= $s->codigo_sala ?>')" class="sala-link">
-                        <span class="sala-codigo">SALA: <?= $s->codigo_sala ?></span>
+                    <a href="javascript:void(0)" onclick="preencherSala(<?= htmlspecialchars(json_encode($s->codigo_sala), ENT_QUOTES, 'UTF-8') ?>)" class="sala-link">
+                        <span class="sala-codigo">SALA: <?= htmlspecialchars($s->codigo_sala, ENT_QUOTES, 'UTF-8') ?></span>
                         <small style="color:#94a3b8"><?= date('H:i', strtotime($s->criado_em)) ?></small>
                     </a>
                 <?php endforeach; ?>

@@ -6,7 +6,10 @@ require_once __DIR__ . '/lib/cartela.php';
 header('Content-Type: application/json');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $nick = strtoupper(substr(trim($_POST['nick'] ?? ''), 0, 15));
+    $nick = mb_strtoupper(mb_substr(trim((string)($_POST['nick'] ?? '')), 0, 15, 'UTF-8'), 'UTF-8');
+    if (!preg_match('/^[\p{L}\p{N} ._-]{1,15}$/u', $nick)) {
+        $nick = ''; // apelido invalido: cai no erro de dados invalidos abaixo
+    }
     $numeros = $_POST['numeros'] ?? ''; 
 
     if (!empty($nick) && !empty($numeros)) {
