@@ -21,6 +21,8 @@ if ($partida_id && !empty($nome)) {
     if ((int)$stmtAtivo->fetchColumn() === 0 && $stmtSt->fetchColumn() === 'aberta') {
         $pdo->prepare("UPDATE premios SET status = 'em_jogo' WHERE id = ?")->execute([$novo_id]);
         $ativado = true;
+        // Premio ativo e Honra ao Merito nao valem ao mesmo tempo: desmarca a Honra.
+        $pdo->prepare("UPDATE partidas SET honra_merito = 0 WHERE id = ?")->execute([$partida_id]);
     }
 
     echo json_encode(['success' => true, 'ativado' => $ativado]);

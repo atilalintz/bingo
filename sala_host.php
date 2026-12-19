@@ -341,11 +341,18 @@ function carregarPremios() {
     });
 }
 
+function desmarcarHonra() {
+    const caixa = document.getElementById('honra_merito');
+    if (caixa) caixa.checked = false;
+}
+
 function alternarHonraMerito(caixa) {
     api('ajax_honra_merito.php?ligado=' + (caixa.checked ? 1 : 0)).then(data => {
         if (!data || data.erro) {
             alert((data && data.erro) || 'Não foi possível alterar o modo Honra ao Mérito.');
             caixa.checked = !caixa.checked; // volta ao estado real
+        } else {
+            carregarPremios(); // o premio ativo (se havia) volta a pendente
         }
     });
 }
@@ -358,7 +365,8 @@ function esc(t) {
 function adicionarPremio() {
     const input = document.getElementById('novo_nome_premio');
     if (!input || !input.value) return;
-    api('ajax_adicionar_premio.php?nome=' + encodeURIComponent(input.value)).then(() => {
+    api('ajax_adicionar_premio.php?nome=' + encodeURIComponent(input.value)).then(data => {
+        if (data && data.ativado) desmarcarHonra();
         input.value = ''; 
         carregarPremios(); 
     });
@@ -367,6 +375,7 @@ function adicionarPremio() {
 function ativarPremio(id) {
     api('ajax_ativar_premio.php?id=' + id).then(data => {
         if (data && data.erro) alert(data.erro);
+        if (data && data.success) desmarcarHonra();
         carregarPremios();
     });
 }

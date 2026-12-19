@@ -49,4 +49,7 @@ $pdo->prepare("
     WHERE id = ? AND partida_id = ?
 ")->execute([$premio_id, $partida_id]);
 
-echo json_encode(['success' => true]);
+// 3. Premio ativo e Honra ao Merito nao valem ao mesmo tempo: desmarca a Honra.
+$pdo->prepare("UPDATE partidas SET honra_merito = 0 WHERE id = ?")->execute([$partida_id]);
+
+echo json_encode(['success' => true, 'honra' => 0]);

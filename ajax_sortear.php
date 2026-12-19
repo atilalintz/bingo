@@ -41,10 +41,10 @@ try {
     $pr = $stmtPr->fetch(PDO::FETCH_OBJ);
     if ((int)$pr->ativos === 0 && empty($partida->honra_merito)) {
         if ((int)$pr->total === 0) {
-            throw new Exception("Cadastre e ative um prêmio (ou marque Honra ao Mérito) para começar o sorteio.");
+            throw new Exception("Cadastre e ative um prêmio, ou marque Honra ao Mérito, para começar o sorteio.");
         }
         if ((int)$pr->pendentes > 0) {
-            throw new Exception("Ative um prêmio (ou marque Honra ao Mérito) para continuar o sorteio.");
+            throw new Exception("Ative um prêmio ou marque Honra ao Mérito para continuar o sorteio.");
         }
         throw new Exception("Todos os prêmios foram entregues. Cadastre outro prêmio, marque Honra ao Mérito ou finalize a sala.");
     }
