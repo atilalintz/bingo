@@ -142,7 +142,7 @@ try {
         $stmtWin->execute($vencedores_ids);
 
         // Se houver mais de 1 vencedor, exige decisão (empate). Se for 1, apenas confirma.
-        $novoStatus = (count($vencedores_ids) > 1) ? 'bingo' : 'finalizada';
+        $novoStatus = 'bingo'; // 1 ou mais vencedores: bingo pendente ('finalizada' fica so para sala encerrada)
         
         $stmtPartida = $pdo->prepare("UPDATE partidas SET status = ? WHERE id = ?");
         $stmtPartida->execute([$novoStatus, $partida_id]);

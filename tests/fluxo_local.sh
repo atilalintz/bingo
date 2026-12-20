@@ -93,7 +93,7 @@ cenario_regra2() {
   R=$(sortear); N=$(numero_de "$R")
   checa "1o premio, modo cheia: a cartela cheia ganha" true "$(bingo_de "$R")"
   checa "bola sorteada e uma das que faltavam (69-72)" sim "$([ "${N:-0}" -ge 69 ] && [ "${N:-0}" -le 72 ] && echo sim || echo nao)"
-  checa "status da partida apos o bingo" finalizada "$(status_p)"
+  checa "status da partida apos o bingo" bingo "$(status_p)"
   checa "host resolve a premiacao (dividir)" 302 "$(host_get "resolver_vitoria.php?acao=dividir")"
   checa "premio 1 entregue" entregue "$(status_pr "$P1")"
   checa "partida volta a aberta" aberta "$(status_p)"
@@ -258,9 +258,48 @@ cenario_inatividade() {
   rm -f /tmp/pag_ent.html
 }
 
+temf()       { echo "$1" | grep -cF -- "$2"; }
+jog_status() { curl -s -b "$PJ" -c "$PJ" $URL/ajax_status.php; }
+
+# Confere a sintaxe do JavaScript inline de uma pagina (precisa do node; sem ele, avisa e pula).
+js_sintaxe() {  # uso: js_sintaxe NOME JAR URL
+  command -v node >/dev/null 2>&1 || { echo "AVISO   node ausente: pulei a checagem de sintaxe do JS de $1 (sudo apt install nodejs)"; return; }
+  curl -s -b "$2" "$3" | python3 -c 'import sys,re; h=sys.stdin.read(); s=re.findall(r"<script[^>]*>(.*?)</script>", h, re.S); print("\n".join(s))' > /tmp/js_check.js
+  if node --check /tmp/js_check.js >/dev/null 2>&1; then checa "sintaxe do JavaScript de $1" ok ok; else checa "sintaxe do JavaScript de $1" ok erro; fi
+  rm -f /tmp/js_check.js
+}
+
+cenario_vitoria() {
+  echo; echo "##### AVISO DE VITORIA PARA O JOGADOR #####"
+  preparar_sala
+  local R S P1
+  host_get "ajax_adicionar_premio.php?nome=P1" >/dev/null
+  P1=$(q "SELECT id FROM premios WHERE partida_id=$PID AND nome_premio='P1'")
+  js_sintaxe "sala_jogador" "$PJ" "$URL/sala_jogador.php"
+  js_sintaxe "sala_host" "$HJ" "$URL/sala_host.php?id=$PID"
+  R=$(sortear)
+  checa "um unico vencedor: a cartela cheia ganha" true "$(bingo_de "$R")"
+  checa "status da partida com um unico vencedor e 'bingo' (nao 'finalizada')" bingo "$(status_p)"
+  S=$(jog_status)
+  checa "o jogador ve o status 'bingo'" 1 "$(temf "$S" '"status":"bingo"')"
+  checa "o jogador ve o vencedor (JOGADOR1)" 1 "$(temf "$S" '"vencedores":["JOGADOR1"]')"
+  checa "o texto de status mostra o BINGO e o nome" 1 "$(temf "$S" 'BINGO: JOGADOR1')"
+  checa "o jogador ve qual premio esta em jogo" 1 "$(temf "$S" '"premio_atual":"P1"')"
+  checa "host resolve a premiacao (dividir)" 302 "$(host_get "resolver_vitoria.php?acao=dividir")"
+  S=$(jog_status)
+  checa "depois de resolver, o jogador ve a partida aberta" 1 "$(temf "$S" '"status":"aberta"')"
+  checa "o jogador ve o ultimo premio e o ganhador" 1 "$(temf "$S" '"ultimo_premio":{"nome":"P1","ganhadores":"JOGADOR1"}')"
+  checa "data da entrega gravada no premio" 1 "$(q "SELECT COUNT(*) FROM premios WHERE id=$P1 AND data_ganho IS NOT NULL")"
+  host_get "finalizar_sala.php" >/dev/null
+  S=$(jog_status)
+  checa "sala fechada pelo host: o jogador ve 'finalizada'" 1 "$(temf "$S" '"status":"finalizada"')"
+  checa "e o texto de fim de jogo" 1 "$(temf "$S" 'Fim de jogo')"
+}
+
 cenario_honra
 cenario_xss
 cenario_exclusao
 cenario_inatividade
+cenario_vitoria
 echo
 [ "$FALHAS" = "0" ] && echo "TODOS OS $TOTAL CASOS OK" || echo "$FALHAS DE $TOTAL CASO(S) COM FALHA"

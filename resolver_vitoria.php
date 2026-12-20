@@ -101,7 +101,7 @@ function finalizarRodada($pdo, $partida_id, $premio_id, $vencedores_ids) {
     $todos_nomes = implode(', ', $nomes_array);
 
     // SALVA NA COLUNA NOVA 'ganhadores_nomes'
-    $stmt = $pdo->prepare("UPDATE premios SET status = 'entregue', ganhador_id = ?, ganhadores_nomes = ? WHERE id = ?");
+    $stmt = $pdo->prepare("UPDATE premios SET status = 'entregue', ganhador_id = ?, ganhadores_nomes = ?, data_ganho = NOW() WHERE id = ?");
     $stmt->execute([$vencedores_ids[0], $todos_nomes, $premio_id]);
 
     // REGRA: quem recebeu o premio nao ganha de novo neste mesmo modo de vitoria.

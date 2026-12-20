@@ -47,6 +47,9 @@ $partida = $stmt->fetch(PDO::FETCH_OBJ);
 
         .btn-conferir { background: #8b5cf6; color: white; border: none; padding: 12px; border-radius: 10px; font-weight: bold; width: 100%; margin-bottom: 10px; cursor: pointer; text-transform: uppercase; }
 
+        .faixa-bingo { background:#16a34a; color:white; padding:16px; border-radius:15px; margin-top:10px; text-align:center; border:3px solid white; }
+        .faixa-bingo.faixa-eu { background:#f59e0b; color:black; }
+        .faixa-titulo { font-size:22px; font-weight:800; margin-bottom:4px; }
         #painel-voto { display:none; background:#f59e0b; color: black; padding:20px; border-radius:15px; margin-top:10px; width:95%; max-width:350px; border: 3px solid white; }
         #voto-botoes { display: none; justify-content: center; gap: 10px; margin-top: 15px; }
         .btn-voto { padding: 12px 10px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; color: white; flex: 1; }
@@ -85,6 +88,7 @@ $partida = $stmt->fetch(PDO::FETCH_OBJ);
         </div>
 
         <div id="area-alerta-vitoria" style="width: 95%; max-width: 350px;"></div>
+    <div id="ultimo-premio" style="display:none; width:95%; max-width:350px; margin-top:8px; padding:8px 12px; border-radius:10px; background:#1e293b; color:#fbbf24; font-size:13px; text-align:center;"></div>
 
         <div id="painel-voto">
             <h3 id="voto-titulo" style="margin:0;">🏆 BINGO!</h3>
@@ -265,6 +269,7 @@ function atualizar() {
         }
 
         // 4. LÓGICA DE VOTANTES E DESEMPATE
+        atualizarUltimoPremio(data);
         const painelVoto = document.getElementById('painel-voto');
         const tituloVoto = document.getElementById('voto-titulo');
         const botoesVoto = document.getElementById('voto-botoes');
@@ -273,6 +278,7 @@ function atualizar() {
         if (data.status === 'aberta') {
             painelVoto.style.display = 'none';
             areaAlerta.innerHTML = '';
+            ultimaFaixa = '';
             
             // --- RESET DE VOTAÇÃO ---
             jaVotou = false; 
@@ -303,7 +309,19 @@ function atualizar() {
         }
 
         if (data.vencedores && data.vencedores.length > 0) {
-            if (data.status === 'bingo') {
+            if (data.status === 'bingo' && data.vencedores.length === 1) {
+                // Um unico vencedor: so avisa (nao ha votacao).
+                painelVoto.style.display = 'none';
+                const euVenci = data.vencedores.includes(MEU_NOME);
+                const premioTxt = data.premio_atual ? esc(data.premio_atual) : '—';
+                const faixa = euVenci
+                    ? `<div class="faixa-bingo faixa-eu"><div class="faixa-titulo">🎉 VOCÊ FEZ BINGO!</div><small>Aguardando o host confirmar o prêmio: ${premioTxt}</small></div>`
+                    : `<div class="faixa-bingo"><div class="faixa-titulo">🏆 BINGO!</div><div>${esc(data.vencedores[0])}</div><small>Aguardando o host confirmar o prêmio: ${premioTxt}</small></div>`;
+                if (ultimaFaixa !== faixa) {
+                    areaAlerta.innerHTML = faixa;
+                    ultimaFaixa = faixa;
+                }
+            } else if (data.status === 'bingo') {
                 painelVoto.style.display = 'block';
                 let nomes = data.vencedores.join(', ');
                 tituloVoto.innerHTML = `🏆 EMPATE!<br><small>${esc(nomes)}</small>`;
@@ -318,6 +336,22 @@ function atualizar() {
         }
     })
     .catch(() => { processandoAtualizacao = false; });
+}
+
+let ultimaFaixa = '';
+
+// Mostra o resultado da ultima rodada (depois que o host resolve o bingo).
+function atualizarUltimoPremio(data) {
+    const el = document.getElementById('ultimo-premio');
+    if (!el) return;
+    const temBolas = data.sorteados && data.sorteados.length > 0;
+    if (data.ultimo_premio && temBolas && data.status === 'aberta') {
+        el.textContent = '🏅 Último prêmio: ' + data.ultimo_premio.nome + ' — ' + (data.ultimo_premio.ganhadores || '');
+        el.style.display = 'block';
+    } else {
+        el.textContent = '';
+        el.style.display = 'none';
+    }
 }
 
 setInterval(atualizar, 1000);

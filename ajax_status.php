@@ -49,6 +49,12 @@ try {
     $stmtV->execute([$partida_id]);
     $vencedores = $stmtV->fetchAll(PDO::FETCH_COLUMN);
 
+    // 4b. Ultimo premio entregue (o jogador ve o resultado depois que o host resolve o bingo)
+    $stmtUP = $pdo->prepare("SELECT nome_premio, ganhadores_nomes FROM premios WHERE partida_id = ? AND status = 'entregue' ORDER BY data_ganho DESC, id DESC LIMIT 1");
+    $stmtUP->execute([$partida_id]);
+    $up = $stmtUP->fetch(PDO::FETCH_OBJ);
+    $ultimo_premio = $up ? ['nome' => $up->nome_premio, 'ganhadores' => $up->ganhadores_nomes] : null;
+
     // 5. Texto de Status
     $status_texto = "Sincronizando...";
     $premio_info = !empty($premio_atual) ? " | Prêmio: " . $premio_atual : "";
@@ -56,6 +62,9 @@ try {
     switch ($partida->status) {
         case 'aberta':
             $status_texto = (count($sorteados) > 0 ? "Sorteio em andamento!" : "Aguardando início...") . $premio_info;
+            break;
+        case 'bingo':
+            $status_texto = "🏆 BINGO: " . implode(', ', $vencedores) . $premio_info;
             break;
         case 'desempate':
             $status_texto = "🔥 RODADA DE DESEMPATE!";
@@ -77,7 +86,8 @@ try {
         'vencedores'   => $vencedores,
         'modo'         => $partida->modo_vitoria,
         'premio_atual' => $premio_atual,
-        'premio_id'    => $premio_id
+        'premio_id'    => $premio_id,
+        'ultimo_premio' => $ultimo_premio
     ]);
 
 } catch (Exception $e) {
