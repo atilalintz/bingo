@@ -1,5 +1,6 @@
 <?php
 require_once 'config/db.php';
+require_once __DIR__ . '/lib/pedras.php';
 session_start();
 
 $usuario_id = $_SESSION['usuario_id'] ?? null;
@@ -70,8 +71,9 @@ try {
         } else {
             // Iniciar Desempate
             $pdo->prepare("DELETE FROM desempate WHERE partida_id = ?")->execute([$partida_id]);
-            foreach ($vencedores as $id_jog) {
-                $num = mt_rand(1, 75);
+            $pedras = gerar_pedras_distintas(count($vencedores));
+            foreach (array_values($vencedores) as $i => $id_jog) {
+                $num = $pedras[$i];
                 $pdo->prepare("INSERT INTO desempate (partida_id, jogador_id, numero_pedra) VALUES (?, ?, ?)")
                     ->execute([$partida_id, $id_jog, $num]);
             }

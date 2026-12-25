@@ -203,7 +203,14 @@ function votar(opcao) {
     document.getElementById('voto-botoes').innerHTML = "<p style='color:black;'>Enviando voto...</p>";
     
     fetch('ajax_votar.php?tipo=' + opcao)
-        .then(() => {
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.erro && data.erro.indexOf('votou') === -1) {
+                // O servidor recusou o voto: avisa o motivo.
+                alert(data.erro);
+                document.getElementById('voto-botoes').innerHTML = "<p style='color:black;'>Não foi possível registrar o voto.</p>";
+                return;
+            }
             document.getElementById('voto-botoes').innerHTML = "<p style='color:black; font-weight:bold;'>✅ Voto registrado!</p>";
         })
         .catch(() => { jaVotou = false; });

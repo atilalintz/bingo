@@ -296,10 +296,81 @@ cenario_vitoria() {
   checa "e o texto de fim de jogo" 1 "$(temf "$S" 'Fim de jogo')"
 }
 
+J1=/tmp/emp_j1.txt; J2=/tmp/emp_j2.txt; J3=/tmp/emp_j3.txt
+C2='{"B":[1,2,3,4,5],"I":[16,17,18,19,20],"N":[31,32,33,34],"G":[46,47,48,49,50],"O":[69,70,71,72,75]}'
+jtxt() { curl -s -b "$1" -c "$1" "$URL/$2"; }
+entrar_emp() { curl -s -o /dev/null -w "%{http_code}" -c "$2" -X POST --data-urlencode "nick=$1" -d "codigo_sala=ZT01" --data-urlencode "pin=1234" --data-urlencode "numeros_final=$3" $URL/entrar_sala.php; }
+
+# Sala ZT01: host + JOGADOR1 e JOGADOR2 (cartela vencedora igual) + JOGADOR3 (cartela que nao ganha);
+# so as bolas 69-72 ficam por sortear; o premio P1 ja nasce ativo.
+preparar_empate() {
+  limpar; rm -f "$HJ" "$J1" "$J2" "$J3"
+  checa "host cria a sala ZT01" 302 "$(curl -s -o /dev/null -w "%{http_code}" -c "$HJ" -X POST --data-urlencode "nome=TESTEHOST" -d "codigo_manual=ZT01" $URL/criar_sala.php)"
+  PID=$(q "SELECT id FROM partidas WHERE codigo_sala='ZT01'")
+  checa "JOGADOR1 entra" 302 "$(entrar_emp JOGADOR1 "$J1" "$C1")"
+  checa "JOGADOR2 entra (mesma cartela)" 302 "$(entrar_emp JOGADOR2 "$J2" "$C1")"
+  checa "JOGADOR3 entra (outra cartela)" 302 "$(entrar_emp JOGADOR3 "$J3" "$C2")"
+  local VALORES="" ORD=0 n
+  for n in $(seq 1 75); do case $n in 69|70|71|72) continue;; esac; ORD=$((ORD+1)); VALORES="$VALORES${VALORES:+,}($PID,$n,$ORD)"; done
+  q "INSERT INTO numeros_sorteados (partida_id, numero, ordem) VALUES $VALORES"
+  host_get "ajax_adicionar_premio.php?nome=P1" >/dev/null
+  P1=$(q "SELECT id FROM premios WHERE partida_id=$PID AND nome_premio='P1'")
+}
+
+cenario_empate() {
+  echo; echo "##### EMPATE: VOTACAO E PEDRAS #####"
+  preparar_empate
+  local R RV ID2 arq n404=0
+  RV=$(jtxt "$J1" "ajax_votar.php?tipo=dividir")
+  checa "voto antes do bingo e recusado ('bingo para decidir')" 1 "$(temf "$RV" 'bingo para decidir')"
+  R=$(sortear)
+  checa "os dois que completaram a cartela ganham juntos" true "$(bingo_de "$R")"
+  checa "status 'bingo' com dois vencedores" bingo "$(status_p)"
+  RV=$(jtxt "$J3" "ajax_votar.php?tipo=sorteio")
+  checa "voto de quem NAO ganhou e recusado ('quem fez bingo')" 1 "$(temf "$RV" 'quem fez bingo')"
+  RV=$(jtxt "$J1" "ajax_votar.php?tipo=abc")
+  checa "tipo de voto invalido e recusado ('Voto inv')" 1 "$(temf "$RV" 'Voto inv')"
+  checa "nenhum voto foi gravado ate aqui" 0 "$(q "SELECT COUNT(*) FROM votos WHERE partida_id=$PID")"
+  RV=$(jtxt "$J1" "ajax_votar.php?tipo=dividir")
+  checa "voto de vencedor e aceito" 1 "$(temf "$RV" '"ok":true')"
+  RV=$(jtxt "$J1" "ajax_votar.php?tipo=sorteio")
+  checa "voto repetido e recusado ('votou')" 1 "$(temf "$RV" 'votou')"
+  ID2=$(q "SELECT id FROM jogadores WHERE partida_id=$PID AND nome='JOGADOR2'")
+  q "INSERT INTO votos (partida_id, jogador_id, voto) VALUES ($PID, $ID2, 'dividir')"
+  q "INSERT INTO votos (partida_id, jogador_id, voto) VALUES ($PID, $ID2, 'pedra_maior')" 2>/dev/null
+  checa "o banco recusa um segundo voto do mesmo jogador (UNIQUE)" 1 "$(q "SELECT COUNT(*) FROM votos WHERE partida_id=$PID AND jogador_id=$ID2")"
+  checa "host resolve sem escolher manualmente" 302 "$(host_get "resolver_vitoria.php")"
+  checa "decidem so os votos dos vencedores (dividir): premio entregue" entregue "$(status_pr "$P1")"
+  checa "os dois vencedores receberam o premio" "JOGADOR1, JOGADOR2" "$(q "SELECT ganhadores_nomes FROM premios WHERE id=$P1")"
+
+  preparar_empate
+  R=$(sortear)
+  checa "novo empate: os dois ganham juntos" true "$(bingo_de "$R")"
+  jtxt "$J1" "ajax_votar.php?tipo=sorteio" >/dev/null
+  jtxt "$J2" "ajax_votar.php?tipo=sorteio" >/dev/null
+  host_get "resolver_vitoria.php" >/dev/null
+  checa "pedra maior: o desempate comeca" desempate "$(status_p)"
+  checa "as pedras dos vencedores sao diferentes" 2 "$(q "SELECT COUNT(DISTINCT numero_pedra) FROM desempate WHERE partida_id=$PID")"
+  host_get "resolver_vitoria.php" >/dev/null
+  checa "apos a 2a resolucao a partida volta a aberta" aberta "$(status_p)"
+  checa "o premio foi para um so vencedor" 1 "$(q "SELECT COUNT(*) FROM premios WHERE id=$P1 AND ganhadores_nomes NOT LIKE '%,%'")"
+  host_get "ajax_adicionar_premio.php?nome=P2" >/dev/null
+  R=$(sortear)
+  checa "quem perdeu a pedra ganha o proximo premio na bola seguinte" true "$(bingo_de "$R")"
+
+  checa "gerar_pedras_distintas: 2000 sorteios de 5 pedras, todas distintas e entre 1 e 75" ok "$(cd "$HOME/bingo" && php -r 'require "lib/pedras.php"; $ok = true; for ($i = 0; $i < 2000; $i++) { $p = gerar_pedras_distintas(5); if (count(array_unique($p)) !== 5 || min($p) < 1 || max($p) > 75) { $ok = false; } } echo $ok ? "ok" : "erro";')"
+  for arq in ajax_gerar_desempate ajax_pedra_maior ajax_resultado_desempate ajax_verificar_votos; do
+    [ "$(curl -s -o /dev/null -w "%{http_code}" $URL/$arq.php)" = "404" ] && n404=$((n404+1))
+  done
+  checa "os 4 endpoints antigos do empate nao existem mais (404)" 4 "$n404"
+  rm -f "$J1" "$J2" "$J3"
+}
+
 cenario_honra
 cenario_xss
 cenario_exclusao
 cenario_inatividade
 cenario_vitoria
+cenario_empate
 echo
 [ "$FALHAS" = "0" ] && echo "TODOS OS $TOTAL CASOS OK" || echo "$FALHAS DE $TOTAL CASO(S) COM FALHA"
